@@ -1,14 +1,13 @@
-'use strict';
-
-var test = require('tap').test;
-var path = require('path');
-var temp = require('temp');
-var dirdiff = require('dirdiff');
-var unzip = require('../');
+const test = require('tap').test;
+const path = require('path');
+const temp = require('temp');
+const dirdiff = require('dirdiff');
+const unzip = require('../');
+const fs = require('fs-extra');
 
 
 test("extract compressed archive with open.file.extract", function (t) {
-  var archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
+  const archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
 
   temp.mkdir('node-unzip-2', function (err, dirPath) {
     if (err) {
@@ -18,7 +17,14 @@ test("extract compressed archive with open.file.extract", function (t) {
       .then(function(d) {
         return d.extract({path: dirPath});
       })
-      .then(function() {
+      .then(async function() {
+        const root = path.resolve(__dirname, '../testData/compressed-standard/inflated');
+
+        // since empty directories can not be checked into git we have to
+        // create them
+        await fs.ensureDir(path.resolve(root, 'emptydir'));
+        await fs.ensureDir(path.resolve(root, 'emptyroot/emptydir'));
+
         dirdiff(path.join(__dirname, '../testData/compressed-standard/inflated'), dirPath, {
           fileContents: true
         }, function (err, diffs) {
@@ -29,6 +35,5 @@ test("extract compressed archive with open.file.extract", function (t) {
           t.end();
         });
       });
-    
   });
 });

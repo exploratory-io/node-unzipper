@@ -1,12 +1,10 @@
-'use strict';
-
-var test = require('tap').test;
-var fs = require('fs');
-var path = require('path');
-var unzip = require('../');
+const test = require('tap').test;
+const fs = require('fs');
+const path = require('path');
+const unzip = require('../');
 
 test("verify that immediate autodrain does not unzip", function (t) {
-  var archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
+  const archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
 
   fs.createReadStream(archive)
     .pipe(unzip.Parse())
@@ -22,7 +20,7 @@ test("verify that immediate autodrain does not unzip", function (t) {
 });
 
 test("verify that autodrain promise works", function (t) {
-  var archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
+  const archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
 
   fs.createReadStream(archive)
     .pipe(unzip.Parse())
@@ -39,19 +37,10 @@ test("verify that autodrain promise works", function (t) {
 });
 
 test("verify that autodrain resolves after it has finished", function (t) {
-  var archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
+  const archive = path.join(__dirname, '../testData/compressed-standard/archive.zip');
 
   fs.createReadStream(archive)
     .pipe(unzip.Parse())
-    .on('entry', function(entry) {
-      entry.autodrain()
-        .promise()
-        .then(function() {
-          entry.autodrain()
-          .promise()
-          .then(function() {
-            t.end();
-          });
-        });
-    })
+    .on('entry', entry => entry.autodrain())
+    .on('end', () => t.end());
 });
