@@ -2,6 +2,8 @@ const t = require('tap');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { once } = require('events');
+const { Writable } = require('stream');
 const { pipeline } = require('stream/promises');
 const unzip = require('../');
 
@@ -84,4 +86,47 @@ t.test('Extract().promise() resolves when trailing data arrives in later chunks'
     5000
   );
   t.ok(fs.existsSync(path.join(target, 'file.txt')), 'extracted file.txt');
+});
+
+t.test('a backpressured destination sees every entry before the parser ends', async t => {
+  const parser = unzip.Parse({ forceStream: true });
+  const inputFinished = once(parser, 'finish');
+  const paths = [];
+  const destination = new Writable({
+    objectMode: true,
+    highWaterMark: 1,
+    write(entry, encoding, callback) {
+      paths.push(entry.path);
+      entry.autodrain();
+      if (paths.length === 1) {
+        // Hold back subsequent entries until the parser has received the entire ZIP.
+        inputFinished.then(() => setImmediate(callback), callback);
+      } else {
+        callback();
+      }
+    }
+  });
+
+  await withTimeout(pipeline(fs.createReadStream(trailingDataArchive(t)), parser, destination), 5000);
+  t.same(paths, ['dir/', 'dir/fileInsideDir.txt', 'file.txt', 'emptydir/', 'emptyroot/', 'emptyroot/emptydir/']);
+});
+
+t.test('destroying Parse emits close', async t => {
+  const parser = unzip.Parse();
+  const closed = once(parser, 'close');
+  parser.destroy();
+  await withTimeout(closed, 1000);
+  t.ok(parser.closed);
+});
+
+t.test('an entry-event-only parser emits one end and one close', async t => {
+  const parser = unzip.Parse();
+  const events = [];
+  parser.on('entry', entry => entry.autodrain());
+  parser.on('end', () => events.push(['end', parser.readableEnded]));
+  parser.on('close', () => events.push(['close', parser.closed]));
+  const closed = once(parser, 'close');
+
+  await withTimeout(Promise.all([pipeline(fs.createReadStream(standardArchive), parser), closed]), 5000);
+  t.same(events, [['end', true], ['close', true]]);
 });
